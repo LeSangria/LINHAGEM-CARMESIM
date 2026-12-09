@@ -6,6 +6,7 @@
     <script>
         const params = new URLSearchParams(window.location.search);
         const videoId = params.get('v');
+        const audioId = params.get('id');
         const loop = params.get('loop') === '1';
         const yt = document.getElementById('yt');
         let pausadoManual = false;
@@ -27,6 +28,8 @@
             yt.src = dominio + '/embed/' + videoId + '?autoplay=1&mute=1&enablejsapi=1&controls=0&playsinline=1&rel=0' + loopStr;
 
             yt.onload = () => {
+                // Registra o listener do YouTube para saber quando o vídeo termina
+                yt.contentWindow.postMessage(JSON.stringify({ event: 'listening' }), '*');
                 setTimeout(() => {
                     enviarYT('unMute');
                     enviarYT('setVolume', [volumeAtual]);
@@ -34,7 +37,6 @@
                 }, 800);
             };
 
-            // Mantém o player acordado e garante a retomada após anúncios
             setInterval(() => {
                 if (!pausadoManual) {
                     enviarYT('unMute');
@@ -45,6 +47,21 @@
         }
 
         window.addEventListener('message', (event) => {
+            // 1. Mensagens vindas do YouTube (detecta fim do vídeo: playerState === 0)
+            if (typeof event.data === 'string') {
+                try {
+                    const ytData = JSON.parse(event.data);
+                    if (ytData.event === 'infoDelivery' && ytData.info && ytData.info.playerState === 0) {
+                        if (!loop) {
+                            pausadoManual = true;
+                            window.parent.postMessage({ acao: 'ytTerminou', id: audioId }, '*');
+                        }
+                    }
+                } catch (e) {}
+                return;
+            }
+
+            // 2. Comandos vindos do SoundFX (FiveM)
             const data = event.data;
             if (!data || !data.acao) return;
 
