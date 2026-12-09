@@ -24,6 +24,7 @@
                     mute: 1,
                     controls: 0,
                     playsinline: 1,
+                    origin: window.location.origin,
                     loop: loop ? 1 : 0,
                     playlist: loop ? videoId : ''
                 },
@@ -33,7 +34,7 @@
                         setTimeout(() => {
                             e.target.unMute();
                             e.target.setVolume(50);
-                        }, 500);
+                        }, 600);
                     }
                 }
             });
