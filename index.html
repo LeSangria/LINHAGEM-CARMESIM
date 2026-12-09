@@ -1,58 +1,53 @@
 <!DOCTYPE html>
 <html>
 <head><meta charset="UTF-8"><title>Player</title></head>
-<body style="margin:0;background:#000;">
-    <div id="player"></div>
+<body style="margin:0;background:#000;overflow:hidden;">
+    <iframe id="yt" width="220" height="160" frameborder="0" allow="autoplay; encrypted-media"></iframe>
     <script>
         const params = new URLSearchParams(window.location.search);
         const videoId = params.get('v');
         const loop = params.get('loop') === '1';
-        let ytPlayer = null;
+        const yt = document.getElementById('yt');
 
-        const tag = document.createElement('script');
-        tag.src = 'https://www.youtube' + '.com/iframe_api';
-        document.head.appendChild(tag);
+        function enviarYT(func, args = []) {
+            if (yt && yt.contentWindow) {
+                yt.contentWindow.postMessage(JSON.stringify({
+                    event: 'command',
+                    func: func,
+                    args: args
+                }), '*');
+            }
+        }
 
-        function onYouTubeIframeAPIReady() {
-            if (!videoId) return;
-            ytPlayer = new YT.Player('player', {
-                height: '200',
-                width: '200',
-                host: 'https://www.youtube' + '.com',
-                videoId: videoId,
-                playerVars: {
-                    autoplay: 1,
-                    mute: 1,
-                    controls: 0,
-                    playsinline: 1,
-                    origin: window.location.origin,
-                    loop: loop ? 1 : 0,
-                    playlist: loop ? videoId : ''
-                },
-                events: {
-                    onReady: (e) => {
-                        e.target.playVideo();
-                        setTimeout(() => {
-                            e.target.unMute();
-                            e.target.setVolume(50);
-                        }, 600);
-                    }
-                }
-            });
+        if (videoId) {
+            const dominio = 'https://www.' + 'youtube.com';
+            const loopStr = loop ? '&loop=1&playlist=' + videoId : '';
+            yt.src = dominio + '/embed/' + videoId + '?autoplay=1&mute=1&enablejsapi=1&controls=0&playsinline=1&rel=0' + loopStr;
+
+            // Desmuta automaticamente logo após iniciar o vídeo
+            yt.onload = () => {
+                setTimeout(() => {
+                    enviarYT('unMute');
+                    enviarYT('setVolume', [50]);
+                    enviarYT('playVideo');
+                }, 800);
+            };
         }
 
         window.addEventListener('message', (event) => {
-            if (!ytPlayer || !ytPlayer.setVolume) return;
             const data = event.data;
+            if (!data || !data.acao) return;
             if (data.acao === 'volume') {
-                if (ytPlayer.isMuted && ytPlayer.isMuted()) ytPlayer.unMute();
-                ytPlayer.setVolume(data.valor);
+                enviarYT('unMute');
+                enviarYT('setVolume', [data.valor]);
             }
             if (data.acao === 'play') {
-                if (ytPlayer.isMuted && ytPlayer.isMuted()) ytPlayer.unMute();
-                ytPlayer.playVideo();
+                enviarYT('unMute');
+                enviarYT('playVideo');
             }
-            if (data.acao === 'pause') ytPlayer.pauseVideo();
+            if (data.acao === 'pause') {
+                enviarYT('pauseVideo');
+            }
         });
     </script>
 </body>
