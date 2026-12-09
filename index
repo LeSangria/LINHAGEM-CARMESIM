@@ -9,7 +9,6 @@
         const loop = params.get('loop') === '1';
         let ytPlayer = null;
 
-        // Carrega a API oficial do YouTube com o caminho completo
         const tag = document.createElement('script');
         tag.src = 'https://www.youtube' + '.com/iframe_api';
         document.head.appendChild(tag);
@@ -22,14 +21,19 @@
                 videoId: videoId,
                 playerVars: {
                     autoplay: 1,
+                    mute: 1,
                     controls: 0,
+                    playsinline: 1,
                     loop: loop ? 1 : 0,
                     playlist: loop ? videoId : ''
                 },
                 events: {
                     onReady: (e) => {
-                        e.target.setVolume(0);
                         e.target.playVideo();
+                        setTimeout(() => {
+                            e.target.unMute();
+                            e.target.setVolume(50);
+                        }, 500);
                     }
                 }
             });
@@ -38,8 +42,14 @@
         window.addEventListener('message', (event) => {
             if (!ytPlayer || !ytPlayer.setVolume) return;
             const data = event.data;
-            if (data.acao === 'volume') ytPlayer.setVolume(data.valor);
-            if (data.acao === 'play') ytPlayer.playVideo();
+            if (data.acao === 'volume') {
+                if (ytPlayer.isMuted && ytPlayer.isMuted()) ytPlayer.unMute();
+                ytPlayer.setVolume(data.valor);
+            }
+            if (data.acao === 'play') {
+                if (ytPlayer.isMuted && ytPlayer.isMuted()) ytPlayer.unMute();
+                ytPlayer.playVideo();
+            }
             if (data.acao === 'pause') ytPlayer.pauseVideo();
         });
     </script>
