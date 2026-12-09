@@ -8,6 +8,8 @@
         const videoId = params.get('v');
         const loop = params.get('loop') === '1';
         const yt = document.getElementById('yt');
+        let pausadoManual = false;
+        let volumeAtual = 50;
 
         function enviarYT(func, args = []) {
             if (yt && yt.contentWindow) {
@@ -24,28 +26,39 @@
             const loopStr = loop ? '&loop=1&playlist=' + videoId : '';
             yt.src = dominio + '/embed/' + videoId + '?autoplay=1&mute=1&enablejsapi=1&controls=0&playsinline=1&rel=0' + loopStr;
 
-            // Desmuta automaticamente logo após iniciar o vídeo
             yt.onload = () => {
                 setTimeout(() => {
                     enviarYT('unMute');
-                    enviarYT('setVolume', [50]);
+                    enviarYT('setVolume', [volumeAtual]);
                     enviarYT('playVideo');
                 }, 800);
             };
+
+            // Mantém o player acordado e garante a retomada após anúncios
+            setInterval(() => {
+                if (!pausadoManual) {
+                    enviarYT('unMute');
+                    enviarYT('setVolume', [volumeAtual]);
+                    enviarYT('playVideo');
+                }
+            }, 3000);
         }
 
         window.addEventListener('message', (event) => {
             const data = event.data;
             if (!data || !data.acao) return;
+
             if (data.acao === 'volume') {
-                enviarYT('unMute');
-                enviarYT('setVolume', [data.valor]);
+                volumeAtual = data.valor;
+                enviarYT('setVolume', [volumeAtual]);
             }
             if (data.acao === 'play') {
+                pausadoManual = false;
                 enviarYT('unMute');
                 enviarYT('playVideo');
             }
             if (data.acao === 'pause') {
+                pausadoManual = true;
                 enviarYT('pauseVideo');
             }
         });
