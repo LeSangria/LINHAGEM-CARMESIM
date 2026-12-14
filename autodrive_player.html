@@ -1,100 +1,97 @@
-local GITHUB_PLAYER_URL = "https://SEU_USUARIO.github.io/SEU_ARQUIVO.html"
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Player</title>
+  <style>
+    html, body, #yt { width: 100%; height: 100%; margin: 0; padding: 0; background: #000; overflow: hidden; border: none; }
+  </style>
+</head>
+<body>
+  <iframe id="yt" frameborder="0" allow="autoplay; encrypted-media"></iframe>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const videoId = params.get('v') || '';
+    const listId = params.get('list') || '';
+    const searchQuery = params.get('q') || '';
+    let loop = params.get('loop') === '1';
+    let volumeAtual = parseInt(params.get('vol') || '65', 10);
+    let pausadoManual = false;
+    let mutadoManual = false;
+    const yt = document.getElementById('yt');
 
-local MINI_TV_X = 0.688
-local MINI_TV_Y = 0.840
-local MINI_TV_W = 0.225
-local MINI_TV_H = 0.235
-local tvScreenVisible = true
-
-local function SetDuiStereoVolume(dui, volPercent)
-    if not dui or not IsDuiAvailable(dui) then return end
-    local clamped = math.max(0, math.min(100, math.floor(volPercent)))
-    SendDuiMessage(dui, json.encode({ acao = "volume", valor = clamped }))
-end
-
-local function DestroyRadioInstance(sourceKey)
-    local r = syncedRadios[sourceKey]
-    if r then
-        if r.dui then DestroyDui(r.dui) end
-        syncedRadios[sourceKey] = nil
-    end
-    local myKey = GetMyRadioSourceInfo(PlayerPedId())
-    if sourceKey == myKey then
-        SendNUIMessage({ action = "ytState", playing = false, status = "Parado" })
-    end
-end
-
-local function StopMyYoutubeAudio()
-    local ped = PlayerPedId()
-    local sourceKey = GetMyRadioSourceInfo(ped)
-    TriggerServerEvent("autodrive:syncRadioStop", sourceKey)
-    DestroyRadioInstance(sourceKey)
-end
-
-RegisterNetEvent("autodrive:clientRadioStart", function(sourceKey, info)
-    DestroyRadioInstance(sourceKey)
-    local videoId, listId, searchQuery = ParseYoutubeInput(info.url)
-    if not videoId and not listId and not searchQuery then return end
-
-    local startVol = math.max(0, math.min(100, math.floor(tonumber(info.volume) or 65)))
-    local loopFlag = (info.loop == true) and "1" or "0"
-    local targetUrl = GITHUB_PLAYER_URL .. "?vol=" .. startVol .. "&loop=" .. loopFlag
-
-    if searchQuery then
-        targetUrl = targetUrl .. "&q=" .. searchQuery
-    else
-        if videoId then targetUrl = targetUrl .. "&v=" .. videoId end
-        if listId then targetUrl = targetUrl .. "&list=" .. listId end
-    end
-
-    local dui = CreateDui(targetUrl, 800, 600)
-    local duiHandle = GetDuiHandle(dui)
-    local txdName = GenerateTextureName()
-    local txnName = GenerateTextureName()
-    local txd = CreateRuntimeTxd(txdName)
-    CreateRuntimeTextureFromDuiHandle(txd, txnName, duiHandle)
-
-    syncedRadios[sourceKey] = {
-        sourceKey = sourceKey,
-        netId = info.netId,
-        ownerSrc = info.lastController,
-        isVeh = info.isVeh,
-        dui = dui,
-        txdName = txdName,
-        txnName = txnName,
-        baseVolume = startVol,
-        range = math.max(5.0, math.min(50.0, tonumber(info.range) or 25.0)),
-        loop = info.loop == true,
-        paused = false,
-        muted = false,
-        lastAppliedVol = -1
+    function enviarYT(func, args = []) {
+      if (yt && yt.contentWindow) {
+        yt.contentWindow.postMessage(JSON.stringify({
+          event: 'command',
+          func: func,
+          args: args
+        }), '*');
+      }
     }
 
-    local myKey = GetMyRadioSourceInfo(PlayerPedId())
-    if sourceKey == myKey then
-        SendNUIMessage({ action = "ytState", playing = true, status = "Mini-TV Ativa" })
-    end
-end)
+    const dominio = 'https://' + 'www.youtube.' + 'com';
+    const pathEmbed = '/' + String.fromCharCode(101, 109, 98, 101, 100) + '/';
+    let srcUrl = '';
 
-RegisterNetEvent("autodrive:clientRadioUpdate", function(sourceKey, updateType, value)
-    local r = syncedRadios[sourceKey]
-    if not r or not r.dui or not IsDuiAvailable(r.dui) then return end
+    if (searchQuery) {
+      srcUrl = dominio + pathEmbed + '?listType=search&list=' + encodeURIComponent(searchQuery) + '&autoplay=1&mute=1&enablejsapi=1&controls=1&playsinline=1&rel=0';
+    } else if (videoId) {
+      const loopStr = loop ? '&loop=1&playlist=' + videoId : '';
+      const listStr = listId ? '&list=' + listId : '';
+      srcUrl = dominio + pathEmbed + videoId + '?autoplay=1&mute=1&enablejsapi=1&controls=1&playsinline=1&rel=0' + listStr + loopStr;
+    } else if (listId) {
+      srcUrl = dominio + pathEmbed + 'videoseries?list=' + listId + '&autoplay=1&mute=1&enablejsapi=1&controls=1&playsinline=1&rel=0';
+    }
 
-    if updateType == "volume" then
-        r.baseVolume = tonumber(value) or 65
-        r.lastAppliedVol = -1
-        SetDuiStereoVolume(r.dui, r.baseVolume)
-    elseif updateType == "range" then
-        r.range = math.max(5.0, math.min(50.0, tonumber(value) or 25.0))
-        r.lastAppliedVol = -1
-    elseif updateType == "pause" then
-        r.paused = (value == true)
-        SendDuiMessage(r.dui, json.encode({ acao = r.paused and "pause" or "play" }))
-    elseif updateType == "mute" then
-        r.muted = (value == true)
-        SendDuiMessage(r.dui, json.encode({ acao = r.muted and "mute" or "unmute" }))
-    elseif updateType == "loop" then
-        r.loop = (value == true)
-        SendDuiMessage(r.dui, json.encode({ acao = "loop", valor = r.loop }))
-    end
-end)
+    if (srcUrl) {
+      yt.src = srcUrl;
+      yt.onload = () => {
+        yt.contentWindow.postMessage(JSON.stringify({ event: 'listening' }), '*');
+        setTimeout(() => {
+          if (!mutadoManual) enviarYT('unMute');
+          enviarYT('setVolume', [volumeAtual]);
+          if (!pausadoManual) enviarYT('playVideo');
+        }, 800);
+      };
+      setInterval(() => {
+        if (!pausadoManual) {
+          if (!mutadoManual) enviarYT('unMute');
+          enviarYT('setVolume', [volumeAtual]);
+          enviarYT('playVideo');
+        }
+      }, 3000);
+    }
+
+    window.addEventListener('message', (event) => {
+      let data = event.data;
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data); } catch (e) { return; }
+      }
+      if (!data || !data.acao) return;
+
+      if (data.acao === 'volume') {
+        volumeAtual = Math.max(0, Math.min(100, parseInt(data.valor, 10) || 0));
+        enviarYT('setVolume', [volumeAtual]);
+      } else if (data.acao === 'play') {
+        pausadoManual = false;
+        if (!mutadoManual) enviarYT('unMute');
+        enviarYT('playVideo');
+      } else if (data.acao === 'pause') {
+        pausadoManual = true;
+        enviarYT('pauseVideo');
+      } else if (data.acao === 'mute') {
+        mutadoManual = true;
+        enviarYT('mute');
+      } else if (data.acao === 'unmute') {
+        mutadoManual = false;
+        enviarYT('unMute');
+        enviarYT('setVolume', [volumeAtual]);
+      } else if (data.acao === 'loop') {
+        loop = (data.valor === true);
+        enviarYT('setLoop', [loop]);
+      }
+    });
+  </script>
+</body>
+</html>
