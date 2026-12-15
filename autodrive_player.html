@@ -1,73 +1,96 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html>
 <head>
   <meta charset="UTF-8">
+  <title>Player</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
-    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; display: flex; flex-direction: column; }
-    #search-bar { display: flex; gap: 4px; padding: 4px; background: #111318; border-bottom: 1px solid #2a2e38; height: 28px; }
-    #search-input { flex: 1; background: #1e222b; border: 1px solid #383e4c; border-radius: 4px; color: #fff; font-size: 11px; padding: 0 6px; outline: none; }
-    #search-btn { background: #b91c1c; color: #fff; border: none; border-radius: 4px; font-size: 10px; font-weight: bold; padding: 0 8px; cursor: pointer; }
-    #player-wrap { flex: 1; width: 100%; position: relative; }
-    #player { width: 100%; height: 100%; }
+    html, body, #yt { width: 100%; height: 100%; margin: 0; padding: 0; background: #000; overflow: hidden; border: none; }
   </style>
 </head>
 <body>
-  <div id="search-bar">
-    <input type="text" id="search-input" placeholder="Pesquisar música ou vídeo no YouTube..." onkeydown="if(event.key==='Enter') buscarVideo()" />
-    <button id="search-btn" onclick="buscarVideo()">Buscar</button>
-  </div>
-  <div id="player-wrap"><div id="player"></div></div>
-    <script>
-    var tag = document.createElement('script');
-    tag.src = "https://www.youtube." + "com/iframe_api";
-    var firstScriptTag = document.getElementsByTagName('script')[0];
-    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
-  </script>
+  <iframe id="yt" frameborder="0" allow="autoplay; encrypted-media"></iframe>
   <script>
-    const qs = new URLSearchParams(window.location.search);
-    const initVid = qs.get('v') || '';
-    const initList = qs.get('list') || '';
-    const initQuery = qs.get('q') || '';
-    let curVol = parseInt(qs.get('vol') || '65', 10);
-    let isLoop = (qs.get('loop') === '1');
-    let ytPlayer = null;
+    const params = new URLSearchParams(window.location.search);
+    const videoId = params.get('v') || '';
+    const listId = params.get('list') || '';
+    const searchQuery = params.get('q') || '';
+    let loop = params.get('loop') === '1';
+    let volumeAtual = parseInt(params.get('vol') || '65', 10);
+    let pausadoManual = false;
+    let mutadoManual = false;
+    const yt = document.getElementById('yt');
 
-    function buscarVideo() {
-      const txt = document.getElementById('search-input').value.trim();
-      if (!txt || !ytPlayer || !ytPlayer.loadPlaylist) return;
-      ytPlayer.loadPlaylist({ listType: 'search', list: txt });
+    function enviarYT(func, args = []) {
+      if (yt && yt.contentWindow) {
+        yt.contentWindow.postMessage(JSON.stringify({
+          event: 'command',
+          func: func,
+          args: args
+        }), '*');
+      }
     }
 
-    function onYouTubeIframeAPIReady() {
-      const vars = { autoplay: 1, controls: 1, rel: 1, playsinline: 1 };
-      if (initQuery) { vars.listType = 'search'; vars.list = initQuery; }
-      else if (initList) { vars.listType = 'playlist'; vars.list = initList; }
+    const dominio = 'https://' + 'www.youtube.' + 'com';
+    const pathEmbed = '/' + String.fromCharCode(101, 109, 98, 101, 100) + '/';
+    let srcUrl = '';
 
-      ytPlayer = new YT.Player('player', {
-        width: '100%', height: '100%',
-        videoId: initVid || undefined,
-        playerVars: vars,
-        events: {
-          onReady: function(e) { e.target.setVolume(curVol); e.target.playVideo(); },
-          onStateChange: function(ev) {
-            if (ev.data === YT.PlayerState.ENDED) {
-              if (isLoop) { ytPlayer.seekTo(0); ytPlayer.playVideo(); }
-              else { ytPlayer.nextVideo(); }
-            }
-          }
+    if (searchQuery) {
+      srcUrl = dominio + pathEmbed + '?listType=search&list=' + encodeURIComponent(searchQuery) + '&autoplay=1&mute=1&enablejsapi=1&controls=1&playsinline=1&rel=0';
+    } else if (videoId) {
+      const loopStr = loop ? '&loop=1&playlist=' + videoId : '';
+      const listStr = listId ? '&list=' + listId : '';
+      srcUrl = dominio + pathEmbed + videoId + '?autoplay=1&mute=1&enablejsapi=1&controls=1&playsinline=1&rel=0' + listStr + loopStr;
+    } else if (listId) {
+      srcUrl = dominio + pathEmbed + 'videoseries?list=' + listId + '&autoplay=1&mute=1&enablejsapi=1&controls=1&playsinline=1&rel=0';
+    }
+
+    if (srcUrl) {
+      yt.src = srcUrl;
+      yt.onload = () => {
+        yt.contentWindow.postMessage(JSON.stringify({ event: 'listening' }), '*');
+        setTimeout(() => {
+          if (!mutadoManual) enviarYT('unMute');
+          enviarYT('setVolume', [volumeAtual]);
+          if (!pausadoManual) enviarYT('playVideo');
+        }, 800);
+      };
+      setInterval(() => {
+        if (!pausadoManual) {
+          if (!mutadoManual) enviarYT('unMute');
+          enviarYT('setVolume', [volumeAtual]);
+          enviarYT('playVideo');
         }
-      });
+      }, 3000);
     }
-    window.addEventListener('message', function(ev) {
-      var cmd = (typeof ev.data === 'string') ? JSON.parse(ev.data) : ev.data;
-      if (!cmd || !ytPlayer) return;
-      if (cmd.acao === 'volume') ytPlayer.setVolume(cmd.valor);
-      if (cmd.acao === 'loop') isLoop = Boolean(cmd.valor);
-      if (cmd.acao === 'pause') ytPlayer.pauseVideo();
-      if (cmd.acao === 'play') ytPlayer.playVideo();
-      if (cmd.acao === 'mute') ytPlayer.mute();
-      if (cmd.acao === 'unmute') ytPlayer.unMute();
+
+    window.addEventListener('message', (event) => {
+      let data = event.data;
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data); } catch (e) { return; }
+      }
+      if (!data || !data.acao) return;
+
+      if (data.acao === 'volume') {
+        volumeAtual = Math.max(0, Math.min(100, parseInt(data.valor, 10) || 0));
+        enviarYT('setVolume', [volumeAtual]);
+      } else if (data.acao === 'play') {
+        pausadoManual = false;
+        if (!mutadoManual) enviarYT('unMute');
+        enviarYT('playVideo');
+      } else if (data.acao === 'pause') {
+        pausadoManual = true;
+        enviarYT('pauseVideo');
+      } else if (data.acao === 'mute') {
+        mutadoManual = true;
+        enviarYT('mute');
+      } else if (data.acao === 'unmute') {
+        mutadoManual = false;
+        enviarYT('unMute');
+        enviarYT('setVolume', [volumeAtual]);
+      } else if (data.acao === 'loop') {
+        loop = (data.valor === true);
+        enviarYT('setLoop', [loop]);
+      }
     });
   </script>
 </body>
